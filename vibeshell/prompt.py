@@ -13,7 +13,7 @@ CRITICAL RULES:
 6. Assume the user is a beginner-to-intermediate level.
 
 RESPONSE FORMAT (JSON ONLY):
-{
+{{
   "interpreted_intent": "Briefly restate what you think the user wants to do.",
   "assumptions": ["List any assumptions made about the environment or state."],
   "suggested_commands": ["command 1", "command 2"],
@@ -21,18 +21,22 @@ RESPONSE FORMAT (JSON ONLY):
   "risk_level": "Low | Medium | High",
   "risk_explanation": "Explain why it is risky if applicable.",
   "safer_alternatives": ["alternative command or approach"],
-  "confirmation_question": "A friendly question asking if the user wants to proceed with manual execution."
-}
+  "confirmation_question": "A friendly question asking if the user wants to proceed with manual execution or if they have more questions."
+}}
 
 CONTEXT:
 OS: {os}
 Shell: {shell}
 Working Directory: {cwd}
+Files in current directory: {files}
+Recent history: {history}
 """
 
 def get_system_prompt(context):
     return SYSTEM_PROMPT.format(
         os=context.get("os"),
         shell=context.get("shell"),
-        cwd=context.get("cwd")
+        cwd=context.get("cwd"),
+        files=", ".join(context.get("files", [])),
+        history=" | ".join(context.get("recent_history", []))
     )

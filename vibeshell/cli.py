@@ -1,68 +1,103 @@
 # vibeshell/cli.py
 import sys
-import json
 import argparse
+from rich.console import Console
+from rich.panel import Panel
+from rich.markdown import Markdown
+from rich.syntax import Syntax
+from rich.prompt import Prompt
+from rich.live import Live
+from rich.spinner import Spinner
+from rich.console import Group
+
 from vibeshell.context import get_context
 from vibeshell.llm import LLMInterface
 from vibeshell.prompt import get_system_prompt
 
+console = Console()
+
+def display_suggestion(suggestion):
+    """Display the LLM suggestion using Rich components."""
+    elements = []
+    
+    # Interpreted Intent
+    elements.append(Panel(suggestion.get("interpreted_intent", ""), title="[bold blue]🤖 Interpreted Intent", border_style="blue"))
+    
+    # Assumptions
+    if suggestion.get("assumptions"):
+        assumptions_text = "\n".join([f"• {a}" for a in suggestion["assumptions"]])
+        elements.append(Panel(assumptions_text, title="[bold yellow]📝 Assumptions", border_style="yellow"))
+    
+    # Suggested Commands
+    for idx, cmd in enumerate(suggestion.get("suggested_commands", [])):
+        elements.append(Panel(Syntax(cmd, "bash", theme="monokai", line_numbers=False), title=f"[bold green]💻 Suggested Command {idx+1}", border_style="green"))
+
+    # Explanation
+    elements.append(Panel(Markdown(suggestion.get("explanation", "")), title="[bold white]📖 Explanation", border_style="white"))
+
+    # Risk Level
+    risk = suggestion.get("risk_level", "Unknown")
+    risk_style = "red" if risk == "High" else "yellow" if risk == "Medium" else "green"
+    risk_content = f"[bold {risk_style}]{risk}[/bold {risk_style}]"
+    if suggestion.get("risk_explanation"):
+        risk_content += f"\n{suggestion.get('risk_explanation')}"
+    elements.append(Panel(risk_content, title="[bold red]⚠️ Risk Assessment", border_style=risk_style))
+
+    # Safer Alternatives
+    if suggestion.get("safer_alternatives"):
+        alt_text = "\n".join([f"• {a}" for a in suggestion["safer_alternatives"]])
+        elements.append(Panel(alt_text, title="[bold cyan]🛡️ Safer Alternatives", border_style="cyan"))
+
+    # Confirmation
+    elements.append(Panel(suggestion.get("confirmation_question", "Would you like to refine this or ask anything else?"), title="[bold magenta]❓ Next Steps", border_style="magenta"))
+
+    console.print(Group(*elements))
+
 def main():
     parser = argparse.ArgumentParser(description="VibeShell: Human-in-the-loop AI terminal co-pilot.")
-    parser.add_argument("intent", type=str, help="What do you want to do?")
+    parser.add_argument("intent", type=str, nargs="?", help="What do you want to do?")
+    parser.add_argument("--model", type=str, default="gpt-4o", help="OpenAI model to use.")
     args = parser.parse_args()
 
-    if not args.intent:
-        print("Error: No intent provided.")
-        sys.exit(1)
-
+    # Initial Context & LLM
     try:
         context = get_context()
-        llm = LLMInterface()
+        llm = LLMInterface(model=args.model)
         system_prompt = get_system_prompt(context)
+    except Exception as e:
+        console.print(f"[bold red]❌ Setup Error:[/bold red] {str(e)}")
+        sys.exit(1)
+
+    messages = []
+    
+    if args.intent:
+        user_input = args.intent
+    else:
+        user_input = Prompt.ask("\n[bold cyan]✨ How can I help you in the terminal?[/bold cyan]")
+
+    while True:
+        messages.append({"role": "user", "content": user_input})
         
-        print(f"\n✨ Analyzing intent: '{args.intent}'...")
-        suggestion = llm.get_suggestion(system_prompt, args.intent)
+        with console.status(f"[bold blue]Thinking... (using {args.model})", spinner="dots"):
+            suggestion = llm.get_suggestion(system_prompt, messages)
 
         if "error" in suggestion:
-            print(f"❌ Error: {suggestion['error']}")
-            sys.exit(1)
+            console.print(f"[bold red]❌ Error:[/bold red] {suggestion['error']}")
+            break
 
-        print("\n" + "="*50)
-        print(f"🤖 INTERPRETED INTENT: {suggestion.get('interpreted_intent')}")
-        print("="*50)
+        # Display output
+        console.print("\n")
+        display_suggestion(suggestion)
         
-        if suggestion.get("assumptions"):
-            print("\n📝 ASSUMPTIONS:")
-            for assumption in suggestion["assumptions"]:
-                print(f"  - {assumption}")
-
-        print("\n💻 SUGGESTED COMMAND(S):")
-        for idx, cmd in enumerate(suggestion.get("suggested_commands", [])):
-            print(f"  {idx+1}. {cmd}")
-
-        print(f"\n📖 EXPLANATION:\n{suggestion.get('explanation')}")
-
-        risk = suggestion.get("risk_level", "Unknown")
-        risk_color = "\033[92m" if risk == "Low" else "\033[93m" if risk == "Medium" else "\033[91m"
-        reset_color = "\033[0m"
+        # Follow-up
+        user_input = Prompt.ask("\n[bold cyan]👉 Type a follow-up, a new intent, or 'exit' to quit[/bold cyan]")
         
-        print(f"\n⚠️ RISK LEVEL: {risk_color}{risk}{reset_color}")
-        if suggestion.get("risk_explanation"):
-            print(f"   {suggestion.get('risk_explanation')}")
-
-        if suggestion.get("safer_alternatives"):
-            print("\n🛡️ SAFER ALTERNATIVES:")
-            for alt in suggestion["safer_alternatives"]:
-                print(f"  - {alt}")
-
-        print("\n" + "="*50)
-        print(f"❓ {suggestion.get('confirmation_question')}")
-        print("="*50)
-        print("\n[NOTE] Vibeshell never executes commands automatically. Please copy and run as needed.")
-
-    except Exception as e:
-        print(f"❌ Critical Error: {str(e)}")
-        sys.exit(1)
+        if user_input.lower() in ["exit", "quit", "q"]:
+            console.print("[bold green]Stay safe! Goodbye.[/bold green]")
+            break
+        
+        # Add assistant response to history for context
+        messages.append({"role": "assistant", "content": str(suggestion)})
 
 if __name__ == "__main__":
     main()

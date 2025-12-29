@@ -4,12 +4,14 @@ import platform
 import subprocess
 
 def get_context():
-    """Detect OS, shell, and current directory."""
+    """Detect OS, shell, current directory, and enriched environment info."""
     context = {
         "os": platform.system(),
         "os_version": platform.version(),
         "cwd": os.getcwd(),
         "shell": os.environ.get("SHELL", os.environ.get("COMSPEC", "unknown")),
+        "files": _get_files(),
+        "recent_history": _get_recent_history(),
     }
     
     # Try to get more specific shell info
@@ -21,6 +23,30 @@ def get_context():
         context["shell_version"] = _get_cmd_version(["pwsh", "-Version"]) or _get_cmd_version(["powershell", "-Version"])
     
     return context
+
+def _get_files():
+    """List up to 20 files in the current directory."""
+    try:
+        files = os.listdir(".")
+        return files[:20]
+    except Exception:
+        return []
+
+def _get_recent_history():
+    """Attempt to get the last few commands from shell history."""
+    # This is highly OS/shell dependent and often fails in non-interactive sessions
+    # For now, we'll try a simple 'history' command if applicable
+    try:
+        if platform.system() != "Windows":
+            # Unix-like
+            result = subprocess.run(["history", "5"], capture_output=True, text=True, shell=True)
+            return result.stdout.splitlines()
+        else:
+            # Windows PowerShell
+            result = subprocess.run(["powershell", "-Command", "Get-History -Count 5"], capture_output=True, text=True)
+            return result.stdout.splitlines()
+    except Exception:
+        return []
 
 def _get_cmd_version(cmd):
     try:
