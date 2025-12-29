@@ -6,8 +6,6 @@ from rich.panel import Panel
 from rich.markdown import Markdown
 from rich.syntax import Syntax
 from rich.prompt import Prompt
-from rich.live import Live
-from rich.spinner import Spinner
 from rich.console import Group
 
 from vibeshell.context import get_context
@@ -17,39 +15,39 @@ from vibeshell.prompt import get_system_prompt
 console = Console()
 
 def display_suggestion(suggestion):
-    """Display the LLM suggestion using Rich components."""
+    """Display the LLM suggestion using clean Rich components without emojis or flair."""
     elements = []
     
     # Interpreted Intent
-    elements.append(Panel(suggestion.get("interpreted_intent", ""), title="[bold blue]🤖 Interpreted Intent", border_style="blue"))
+    elements.append(Panel(suggestion.get("interpreted_intent", ""), title="[bold blue]INTERPRETED INTENT", border_style="blue"))
     
     # Assumptions
     if suggestion.get("assumptions"):
-        assumptions_text = "\n".join([f"• {a}" for a in suggestion["assumptions"]])
-        elements.append(Panel(assumptions_text, title="[bold yellow]📝 Assumptions", border_style="yellow"))
+        assumptions_text = "\n".join([f"- {a}" for a in suggestion["assumptions"]])
+        elements.append(Panel(assumptions_text, title="[bold yellow]ASSUMPTIONS", border_style="yellow"))
     
     # Suggested Commands
     for idx, cmd in enumerate(suggestion.get("suggested_commands", [])):
-        elements.append(Panel(Syntax(cmd, "bash", theme="monokai", line_numbers=False), title=f"[bold green]💻 Suggested Command {idx+1}", border_style="green"))
+        elements.append(Panel(Syntax(cmd, "bash", theme="monokai", line_numbers=False), title=f"[bold green]SUGGESTED COMMAND {idx+1}", border_style="green"))
 
     # Explanation
-    elements.append(Panel(Markdown(suggestion.get("explanation", "")), title="[bold white]📖 Explanation", border_style="white"))
+    elements.append(Panel(Markdown(suggestion.get("explanation", "")), title="[bold white]EXPLANATION", border_style="white"))
 
     # Risk Level
     risk = suggestion.get("risk_level", "Unknown")
     risk_style = "red" if risk == "High" else "yellow" if risk == "Medium" else "green"
-    risk_content = f"[bold {risk_style}]{risk}[/bold {risk_style}]"
+    risk_content = f"[bold {risk_style}]{risk.upper()}[/bold {risk_style}]"
     if suggestion.get("risk_explanation"):
         risk_content += f"\n{suggestion.get('risk_explanation')}"
-    elements.append(Panel(risk_content, title="[bold red]⚠️ Risk Assessment", border_style=risk_style))
+    elements.append(Panel(risk_content, title="[bold red]RISK ASSESSMENT", border_style=risk_style))
 
     # Safer Alternatives
     if suggestion.get("safer_alternatives"):
-        alt_text = "\n".join([f"• {a}" for a in suggestion["safer_alternatives"]])
-        elements.append(Panel(alt_text, title="[bold cyan]🛡️ Safer Alternatives", border_style="cyan"))
+        alt_text = "\n".join([f"- {a}" for a in suggestion["safer_alternatives"]])
+        elements.append(Panel(alt_text, title="[bold cyan]SAFER ALTERNATIVES", border_style="cyan"))
 
-    # Confirmation
-    elements.append(Panel(suggestion.get("confirmation_question", "Would you like to refine this or ask anything else?"), title="[bold magenta]❓ Next Steps", border_style="magenta"))
+    # Next Steps
+    elements.append(Panel(suggestion.get("confirmation_question", "Would you like to refine this or ask anything else?"), title="[bold magenta]NEXT STEPS", border_style="magenta"))
 
     console.print(Group(*elements))
 
@@ -65,7 +63,7 @@ def main():
         llm = LLMInterface(model=args.model)
         system_prompt = get_system_prompt(context)
     except Exception as e:
-        console.print(f"[bold red]❌ Setup Error:[/bold red] {str(e)}")
+        console.print(f"[bold red]Setup Error:[/bold red] {str(e)}")
         sys.exit(1)
 
     messages = []
@@ -73,16 +71,17 @@ def main():
     if args.intent:
         user_input = args.intent
     else:
-        user_input = Prompt.ask("\n[bold cyan]✨ How can I help you in the terminal?[/bold cyan]")
+        user_input = Prompt.ask("\n[bold cyan]How can I help you in the terminal?[/bold cyan]")
 
     while True:
         messages.append({"role": "user", "content": user_input})
         
-        with console.status(f"[bold blue]Thinking... (using {args.model})", spinner="dots"):
+        # Using a simple text status instead of a dots spinner to keep it clean
+        with console.status(f"[bold blue]Analyzing... ({args.model})[/bold blue]"):
             suggestion = llm.get_suggestion(system_prompt, messages)
 
         if "error" in suggestion:
-            console.print(f"[bold red]❌ Error:[/bold red] {suggestion['error']}")
+            console.print(f"[bold red]Error:[/bold red] {suggestion['error']}")
             break
 
         # Display output
@@ -90,10 +89,10 @@ def main():
         display_suggestion(suggestion)
         
         # Follow-up
-        user_input = Prompt.ask("\n[bold cyan]👉 Type a follow-up, a new intent, or 'exit' to quit[/bold cyan]")
+        user_input = Prompt.ask("\n[bold cyan]Type a follow-up, new intent, or 'exit'[/bold cyan]")
         
         if user_input.lower() in ["exit", "quit", "q"]:
-            console.print("[bold green]Stay safe! Goodbye.[/bold green]")
+            console.print("[bold green]Goodbye.[/bold green]")
             break
         
         # Add assistant response to history for context
