@@ -34,7 +34,11 @@ cp .env.example .env # Add your OPENAI_API_KEY
 
 ### Running a Command
 ```bash
+# Default (OpenAI)
 python -m vibeshell.cli "kill process running on port 3000"
+
+# Using OpenRouter (with a specific model)
+python -m vibeshell.cli "find large files" --model anthropic/claude-3.5-sonnet
 ```
 
 ## Example Output
